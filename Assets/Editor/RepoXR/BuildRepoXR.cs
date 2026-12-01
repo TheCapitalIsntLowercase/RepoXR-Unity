@@ -26,7 +26,10 @@ namespace RepoXR.Editor
             "Unity.XR.CoreUtils.dll",
             "Unity.XR.Interaction.Toolkit.dll",
             "Unity.XR.Management.dll",
-            "Unity.XR.OpenXR.dll"
+            "Unity.XR.OpenXR.dll",
+            // XRI 3 still references these legacy helpers; without them XRRayInteractor fails to load
+            "UnityEngine.SpatialTracking.dll",
+            "UnityEngine.XR.LegacyInputHelpers.dll"
         };
 
         public static void BuildAll()
