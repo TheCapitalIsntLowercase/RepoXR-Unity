@@ -3,7 +3,8 @@
 # Run: blender --background --factory-startup --python wrist_terminal.py -- <out_dir>
 # Outputs WristTerminal.blend/.fbx, WristTerminal_Albedo.png (baked, 512 px) and preview renders.
 #
-# Axes (Blender): forearm along +Y (towards the hand), +Z out of the back of the wrist.
+# Axes (Blender): forearm along +Y (towards the hand), +Z out of the back of the wrist. Origin at the bottom of
+# the saddle; the straps are generated in game to fit the arm (see RepoXR WristHud).
 # Children: ScreenAnchor (empty at the screen centre), MapScreen (quad, UV 0..1, the map feed goes here).
 
 import math
@@ -155,97 +156,69 @@ def cone(name, verts, r1, r2, depth, loc, rot, mat):
     return finish(o, mat)
 
 
-def open_band(name, r_out, thick, length, y, mat, verts=20, gap_deg=70):
-    """Band around the forearm (Y axis) with an opening underneath."""
-    bm = bmesh.new()
-    half_gap = math.radians(gap_deg) / 2
-    start, end = -math.pi / 2 + half_gap, 3 * math.pi / 2 - half_gap
-    rings = []
-    for r in (r_out, r_out - thick):
-        for yy in (y - length / 2, y + length / 2):
-            rings.append([bm.verts.new((math.cos(start + (end - start) * i / verts) * r, yy,
-                                        math.sin(start + (end - start) * i / verts) * r)) for i in range(verts + 1)])
-    o_a, o_b, i_a, i_b = rings
-    for i in range(verts):
-        bm.faces.new((o_a[i], o_a[i + 1], o_b[i + 1], o_b[i]))
-        bm.faces.new((i_b[i], i_b[i + 1], i_a[i + 1], i_a[i]))
-        bm.faces.new((i_a[i], i_a[i + 1], o_a[i + 1], o_a[i]))
-        bm.faces.new((o_b[i], o_b[i + 1], i_b[i + 1], i_b[i]))
-    bm.faces.new((o_a[0], o_b[0], i_b[0], i_a[0]))
-    bm.faces.new((o_b[verts], o_a[verts], i_a[verts], i_b[verts]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    o = bpy.data.objects.new(name, me)
-    scene.collection.objects.link(o)
-    return finish(o, mat)
-
-
 # ---------------------------------------------------------------- geometry (metres)
-ARM_R = 0.046
-TOP = ARM_R + 0.004          # top of the strap
-BODY_H = 0.030
-BODY_Z = TOP + 0.006 + BODY_H / 2
-FACE_Z = BODY_Z + BODY_H / 2  # top face of the case
-SCREEN_Y = 0.012              # screen sits towards the hand, controls towards the elbow
+# Device only: the game wraps two straps around the arm at STRAP_Y, fitted to the arm's actual radius there.
+# Origin: centre of the saddle's underside, which rests on the straps.
+CASE_W, CASE_L, CASE_H = 0.060, 0.084, 0.022
+SADDLE_H = 0.005
+BODY_Z = SADDLE_H + CASE_H / 2
+FACE_Z = SADDLE_H + CASE_H    # top face of the case
+GLASS_W, GLASS_L = 0.048, 0.050
+SCREEN_Y = 0.009              # screen sits towards the hand, controls towards the elbow
+CTRL_Y = -0.031
+STRAP_Y = 0.030               # strap centres, +-; must match WristHud.StrapOffset
 parts = []
 
-# strap: leather band with cream end caps and buckle plates
-parts.append(open_band("Strap", ARM_R + 0.005, 0.005, 0.110, 0.0, "leather"))
-for y in (-0.058, 0.058):
-    parts.append(open_band(f"Cap{y}", ARM_R + 0.008, 0.005, 0.010, y, "cream"))
-for sx in (-1, 1):
-    parts.append(box(f"Clamp{sx}", (0.010, 0.050, 0.024), (sx * (ARM_R + 0.006), 0.0, 0.006), "cream", bevel=0.003))
-    parts.append(cyl(f"ClampScrew{sx}", 6, 0.003, 0.004, (sx * (ARM_R + 0.012), 0.0, 0.010), (0, math.radians(90), 0), "metal"))
+# saddle with a lug over each strap
+parts.append(box("Saddle", (0.034, 0.074, SADDLE_H), (0, 0, SADDLE_H / 2), "dark", bevel=0.0015))
+for y in (-STRAP_Y, STRAP_Y):
+    parts.append(box(f"Lug{y}", (0.044, 0.018, SADDLE_H + 0.002), (0, y, SADDLE_H / 2 + 0.001), "cream2", bevel=0.0015))
 
-# saddle and case
-parts.append(box("Saddle", (0.074, 0.118, 0.010), (0, 0, TOP + 0.003), "dark", bevel=0.003))
-parts.append(box("Case", (0.088, 0.132, BODY_H), (0, 0, BODY_Z), "cream", bevel=0.009, segs=2))
-parts.append(box("SeamBand", (0.090, 0.134, 0.004), (0, 0, BODY_Z - 0.004), "cream2", bevel=0.0015))
+# case
+parts.append(box("Case", (CASE_W, CASE_L, CASE_H), (0, 0, BODY_Z), "cream", bevel=0.006, segs=2))
+parts.append(box("SeamBand", (CASE_W + 0.002, CASE_L + 0.002, 0.003), (0, 0, BODY_Z - 0.003), "cream2", bevel=0.001))
 
 # CRT screen: raised frame, recessed dark glass, and the map quad on top of the glass
-parts.append(box("ScreenFrame", (0.076, 0.088, 0.005), (0, SCREEN_Y, FACE_Z + 0.0015), "cream2", bevel=0.010, segs=3))
-parts.append(box("ScreenLip", (0.068, 0.078, 0.004), (0, SCREEN_Y, FACE_Z + 0.0028), "dark", bevel=0.008, segs=3))
-GLASS_Z = FACE_Z + 0.0050
-parts.append(box("Glass", (0.064, 0.074, 0.0008), (0, SCREEN_Y, GLASS_Z), "glass", bevel=0.0003))
+parts.append(box("ScreenFrame", (GLASS_W + 0.010, GLASS_L + 0.012, 0.004), (0, SCREEN_Y, FACE_Z + 0.0012), "cream2", bevel=0.007, segs=3))
+parts.append(box("ScreenLip", (GLASS_W + 0.004, GLASS_L + 0.004, 0.0035), (0, SCREEN_Y, FACE_Z + 0.0024), "dark", bevel=0.005, segs=3))
+GLASS_Z = FACE_Z + 0.0042
+parts.append(box("Glass", (GLASS_W, GLASS_L, 0.0008), (0, SCREEN_Y, GLASS_Z), "glass", bevel=0.0003))
 
 # control strip at the elbow end: two knobs, a square button, speaker slots
-CTRL_Y = -0.048
-for i, x in enumerate((-0.024, 0.024)):
-    parts.append(cyl(f"Knob{i}", 12, 0.0085, 0.006, (x, CTRL_Y, FACE_Z + 0.003), (0, 0, 0), "cream2", bevel=0.0015))
-    parts.append(cyl(f"KnobCap{i}", 8, 0.004, 0.003, (x, CTRL_Y, FACE_Z + 0.0065), (0, 0, 0), "metal"))
-parts.append(box("Button", (0.012, 0.009, 0.004), (0, CTRL_Y, FACE_Z + 0.002), "cream2", bevel=0.0015))
-for i in range(4):
-    parts.append(box(f"Slot{i}", (0.003, 0.016, 0.0012), (-0.0045 + i * 0.003, CTRL_Y - 0.002, FACE_Z + 0.0002), "dark"))
+for i, x in enumerate((-0.018, 0.018)):
+    parts.append(cyl(f"Knob{i}", 12, 0.0062, 0.005, (x, CTRL_Y, FACE_Z + 0.0025), (0, 0, 0), "cream2", bevel=0.0012))
+    parts.append(cyl(f"KnobCap{i}", 8, 0.003, 0.0025, (x, CTRL_Y, FACE_Z + 0.0055), (0, 0, 0), "metal"))
+parts.append(box("Button", (0.009, 0.007, 0.0035), (0, CTRL_Y, FACE_Z + 0.0017), "cream2", bevel=0.0012))
+for i in range(3):
+    parts.append(box(f"Slot{i}", (0.0025, 0.012, 0.001), (-0.003 + i * 0.003, CTRL_Y - 0.0075, FACE_Z + 0.0002), "dark"))
 
 # orange power button on the outer wall, like the map tool's
-parts.append(cyl("Power", 10, 0.0065, 0.006, (0.046, -0.020, BODY_Z + 0.002), (0, math.radians(90), 0), "orange", bevel=0.0015))
-parts.append(box("PowerMark", (0.0012, 0.0012, 0.006), (0.0492, -0.020, BODY_Z + 0.004), "dark"))
+parts.append(cyl("Power", 10, 0.0048, 0.005, (CASE_W / 2 + 0.0015, -0.014, BODY_Z + 0.0015), (0, math.radians(90), 0), "orange", bevel=0.0012))
+parts.append(box("PowerMark", (0.001, 0.001, 0.0045), (CASE_W / 2 + 0.0042, -0.014, BODY_Z + 0.003), "dark"))
 
 # speaker grille on the inner wall
 for r in range(2):
-    for c in range(4):
-        parts.append(cyl(f"Grille{r}{c}", 6, 0.0016, 0.002, (-0.0445, -0.010 + c * 0.008, BODY_Z - 0.003 + r * 0.008),
+    for c in range(3):
+        parts.append(cyl(f"Grille{r}{c}", 6, 0.0013, 0.002, (-(CASE_W / 2 + 0.0004), -0.008 + c * 0.0065, BODY_Z - 0.002 + r * 0.0065),
                          (0, math.radians(90), 0), "dark"))
 
 # antenna: tapered cone with a rod and red tip light
-ant_base = Vector((0.036, -0.062, FACE_Z - 0.004))
+ant_base = Vector((0.023, -0.040, FACE_Z - 0.003))
 tilt = math.radians(28)
 ant_dir = Vector((0, -math.sin(tilt), math.cos(tilt)))
-parts.append(cone("AntennaBase", 8, 0.0075, 0.0045, 0.012, ant_base + ant_dir * 0.006, (tilt, 0, 0), "cream2"))
-parts.append(cyl("AntennaRod", 6, 0.0018, 0.026, ant_base + ant_dir * 0.025, (tilt, 0, 0), "metal"))
-bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.0038, location=ant_base + ant_dir * 0.039)
+parts.append(cone("AntennaBase", 8, 0.0055, 0.0034, 0.009, ant_base + ant_dir * 0.0045, (tilt, 0, 0), "cream2"))
+parts.append(cyl("AntennaRod", 6, 0.0014, 0.020, ant_base + ant_dir * 0.019, (tilt, 0, 0), "metal"))
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.003, location=ant_base + ant_dir * 0.030)
 tip = bpy.context.object; tip.name = "AntennaTip"
 parts.append(finish(tip, "red"))
 
 # frame screws and status LEDs
 for sx in (-1, 1):
     for sy in (-1, 1):
-        parts.append(cyl(f"Screw{sx}{sy}", 6, 0.0022, 0.0025,
-                         (sx * 0.039, SCREEN_Y + sy * 0.050, FACE_Z + 0.0002), (0, 0, 0), "metal"))
-parts.append(cyl("LEDGreen", 6, 0.0022, 0.002, (0.016, CTRL_Y + 0.014, FACE_Z + 0.0005), (0, 0, 0), "green"))
-parts.append(cyl("LEDRed", 6, 0.0022, 0.002, (-0.016, CTRL_Y + 0.014, FACE_Z + 0.0005), (0, 0, 0), "red"))
+        parts.append(cyl(f"Screw{sx}{sy}", 6, 0.0017, 0.002,
+                         (sx * (GLASS_W / 2 + 0.0028), SCREEN_Y + sy * (GLASS_L / 2 + 0.0032), FACE_Z + 0.0032), (0, 0, 0), "metal"))
+parts.append(cyl("LEDGreen", 6, 0.0017, 0.002, (0.0085, CTRL_Y - 0.0075, FACE_Z + 0.0005), (0, 0, 0), "green"))
+parts.append(cyl("LEDRed", 6, 0.0017, 0.002, (-0.0115, CTRL_Y - 0.0075, FACE_Z + 0.0005), (0, 0, 0), "red"))
 
 # ---------------------------------------------------------------- join, unwrap, bake
 bpy.ops.object.select_all(action="DESELECT")
@@ -298,7 +271,7 @@ device.data.materials.append(final)
 bpy.ops.mesh.primitive_plane_add(size=1, location=(0, SCREEN_Y, GLASS_Z + 0.0006))
 map_quad = bpy.context.object
 map_quad.name = "MapScreen"
-map_quad.scale = (0.062, 0.072, 1)
+map_quad.scale = (GLASS_W - 0.002, GLASS_L - 0.002, 1)
 bpy.ops.object.transform_apply(scale=True)
 map_mat = bpy.data.materials.new("WristMapScreen")
 map_mat.diffuse_color = (0.02, 0.05, 0.03, 1)
@@ -340,7 +313,7 @@ world = bpy.data.worlds.new("W")
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.32, 0.33, 0.35, 1)
 scene.world = world
-bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=ARM_R, depth=0.30, location=(0, 0.02, 0), rotation=(math.radians(90), 0, 0))
+bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.022, depth=0.30, location=(0, 0.02, -0.025), rotation=(math.radians(90), 0, 0))
 arm = bpy.context.object
 arm_mat = bpy.data.materials.new("Arm")
 arm_mat.use_nodes = True
