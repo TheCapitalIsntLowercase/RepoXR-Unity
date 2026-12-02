@@ -81,4 +81,4 @@ crashlytics-build.properties
 /[Aa]sset[Bb]undles
 
 # Addressables
-/[Aa]ddressables/[Oo]utput
+/[Aa]ddressables/[Oo]utput*.blend1
