@@ -43,6 +43,7 @@ namespace RepoXR.Editor
 
             EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, Target);
 
+            WristTerminalImporter.Build();
             BuildBundle(output);
             BuildAddressables(output);
             BuildXRRuntime(output);
