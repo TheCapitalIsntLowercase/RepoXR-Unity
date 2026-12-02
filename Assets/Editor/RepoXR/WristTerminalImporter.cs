@@ -27,10 +27,10 @@ namespace RepoXR.Editor
 
             Directory.CreateDirectory(Folder);
             File.Copy(Path.Combine(Source, "WristTerminal.fbx"), Folder + "/WristTerminal.fbx", true);
-            File.Copy(Path.Combine(Source, "WristTerminal_Palette.png"), Folder + "/WristTerminal_Palette.png", true);
+            File.Copy(Path.Combine(Source, "WristTerminal_Albedo.png"), Folder + "/WristTerminal_Albedo.png", true);
             AssetDatabase.Refresh();
 
-            var texImporter = (TextureImporter)AssetImporter.GetAtPath(Folder + "/WristTerminal_Palette.png");
+            var texImporter = (TextureImporter)AssetImporter.GetAtPath(Folder + "/WristTerminal_Albedo.png");
             texImporter.filterMode = FilterMode.Point;
             texImporter.mipmapEnabled = false;
             texImporter.textureCompression = TextureImporterCompression.Uncompressed;
@@ -52,10 +52,10 @@ namespace RepoXR.Editor
             }
 
             material.shader = shader;
-            material.SetTexture("_AlbedoTexture", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/WristTerminal_Palette.png"));
+            material.SetTexture("_AlbedoTexture", AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "/WristTerminal_Albedo.png"));
             material.SetColor("_AlbedoColor", Color.white);
-            material.SetFloat("_Smoothness", 0.25f);
-            material.SetFloat("_Metallic", 0.2f);
+            material.SetFloat("_Smoothness", 0.15f);
+            material.SetFloat("_Metallic", 0f);
             material.SetFloat("_TilingX", 1);
             material.SetFloat("_TilingY", 1);
             material.SetFloat("_OffsetX", 0);
@@ -65,9 +65,22 @@ namespace RepoXR.Editor
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "/WristTerminal.fbx");
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
             instance.name = "Wrist Terminal";
+            // The map screen quad gets a dark placeholder; at runtime the map tool's display material replaces it
+            var screenPath = Folder + "/Wrist Terminal Screen.mat";
+            var screenMaterial = AssetDatabase.LoadAssetAtPath<Material>(screenPath);
+            if (!screenMaterial)
+            {
+                screenMaterial = new Material(shader);
+                AssetDatabase.CreateAsset(screenMaterial, screenPath);
+            }
+            screenMaterial.shader = shader;
+            screenMaterial.SetColor("_AlbedoColor", new Color(0.02f, 0.05f, 0.035f));
+            screenMaterial.SetFloat("_Smoothness", 0.85f);
+            EditorUtility.SetDirty(screenMaterial);
+
             foreach (var renderer in instance.GetComponentsInChildren<MeshRenderer>())
             {
-                renderer.sharedMaterial = material;
+                renderer.sharedMaterial = renderer.name == "MapScreen" ? screenMaterial : material;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
 
@@ -81,7 +94,7 @@ namespace RepoXR.Editor
             PrefabUtility.SaveAsPrefabAsset(instance, Prefab);
             Object.DestroyImmediate(instance);
 
-            foreach (var path in new[] { Prefab, matPath, Folder + "/WristTerminal.fbx", Folder + "/WristTerminal_Palette.png" })
+            foreach (var path in new[] { Prefab, matPath, screenPath, Folder + "/WristTerminal.fbx", Folder + "/WristTerminal_Albedo.png" })
                 AssetImporter.GetAtPath(path).SetAssetBundleNameAndVariant(Bundle, "");
 
             AssetDatabase.SaveAssets();
